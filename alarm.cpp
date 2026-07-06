@@ -3,12 +3,12 @@
 #include "config.h"
 #include "rgb.h"
 
-static AlarmSeverity  lastSeverity    = ALARM_NORMAL;
-static unsigned long  alarmStartTime  = 0;
-static unsigned long  lastBuzzerTick  = 0;
-static unsigned long  lastBlinkTick   = 0;
-static bool           buzzerOn        = false;
-static bool           blinkState      = false;
+static AlarmSeverity  lastSeverity   = ALARM_NORMAL;
+static unsigned long  alarmStartTime = 0;
+static unsigned long  lastBuzzerTick = 0;
+static unsigned long  lastBlinkTick  = 0;
+static bool           buzzerOn       = false;
+static bool           blinkState     = false;
 
 // -------------------------------------------------------
 void initializeAlarms() {
@@ -20,16 +20,18 @@ void initializeAlarms() {
   digitalWrite(PIN_LED_GREEN,  LOW);
   digitalWrite(PIN_LED_YELLOW, LOW);
   digitalWrite(PIN_LED_RED,    LOW);
-  digitalWrite(PIN_BUZZER,     LOW);   // Safe init — no tone() call at boot
+  digitalWrite(PIN_BUZZER,     LOW);  // Safe — no tone() / LEDC at boot
   alarmStartTime = 0;
 }
 
 // -------------------------------------------------------
+// NOTE: tone()/noTone() trigger LEDC errors in Wokwi.
+// Use raw digitalWrite() for the buzzer instead — the
+// wokwi-buzzer component responds to digital HIGH/LOW.
+// -------------------------------------------------------
 void updateAlarms() {
-  // --- Compute highest severity across all nodes ---
-  AlarmSeverity sev  = ALARM_NORMAL;
-  bool commFail      = false;
-  bool meshRecovery  = false;
+  AlarmSeverity sev = ALARM_NORMAL;
+  bool commFail     = false;
 
   for (int i = 0; i < TOTAL_NODES; i++) {
     if (strcmp(nodes[i].status, "CABINET TAMPER") == 0) {
@@ -47,7 +49,6 @@ void updateAlarms() {
     }
   }
 
-  // Track when a new alarm starts (for buzzer auto-silence)
   if (sev != lastSeverity) {
     if (sev > ALARM_NORMAL) alarmStartTime = millis();
     lastSeverity = sev;
@@ -57,77 +58,82 @@ void updateAlarms() {
   bool          buzzActive = (sev > ALARM_NORMAL) &&
                              (now - alarmStartTime < BUZZER_SILENCE_TIMEOUT);
 
-  // ---- Drive LEDs, RGB, Buzzer ----
   switch (sev) {
 
+    // ---- EMERGENCY: red blink + fast buzz ----
     case ALARM_EMERGENCY:
-      digitalWrite(PIN_LED_YELLOW, LOW);
       if (now - lastBlinkTick > 200) {
-        blinkState = !blinkState;
+        blinkState    = !blinkState;
         lastBlinkTick = now;
       }
-      digitalWrite(PIN_LED_GREEN, LOW);
-      digitalWrite(PIN_LED_RED, blinkState ? HIGH : LOW);
+      digitalWrite(PIN_LED_GREEN,  LOW);
+      digitalWrite(PIN_LED_YELLOW, LOW);
+      digitalWrite(PIN_LED_RED,    blinkState ? HIGH : LOW);
       setRgbColor(blinkState ? RGB_RED : RGB_OFF, 100);
+
       if (buzzActive) {
         if (now - lastBuzzerTick > 150) {
-          buzzerOn = !buzzerOn;
+          buzzerOn       = !buzzerOn;
           lastBuzzerTick = now;
-          tone(PIN_BUZZER, buzzerOn ? 880 : 988);
+          digitalWrite(PIN_BUZZER, buzzerOn ? HIGH : LOW);
         }
       } else {
-        noTone(PIN_BUZZER);
+        digitalWrite(PIN_BUZZER, LOW);
       }
       break;
 
+    // ---- CRITICAL: solid red + rapid pulse buzz ----
     case ALARM_CRITICAL:
       digitalWrite(PIN_LED_GREEN,  LOW);
       digitalWrite(PIN_LED_YELLOW, LOW);
       digitalWrite(PIN_LED_RED,    HIGH);
       setRgbColor(commFail ? RGB_PURPLE : RGB_RED, 80);
+
       if (buzzActive) {
-        if (now - lastBuzzerTick > 100) {
-          buzzerOn = !buzzerOn;
+        if (now - lastBuzzerTick > 120) {
+          buzzerOn       = !buzzerOn;
           lastBuzzerTick = now;
-          if (buzzerOn) tone(PIN_BUZZER, 1000);
-          else          noTone(PIN_BUZZER);
+          digitalWrite(PIN_BUZZER, buzzerOn ? HIGH : LOW);
         }
       } else {
-        noTone(PIN_BUZZER);
+        digitalWrite(PIN_BUZZER, LOW);
       }
       break;
 
+    // ---- WARNING: yellow + slow intermittent beep ----
     case ALARM_WARNING:
       digitalWrite(PIN_LED_GREEN,  LOW);
       digitalWrite(PIN_LED_YELLOW, HIGH);
       digitalWrite(PIN_LED_RED,    LOW);
       setRgbColor(RGB_ORANGE, 60);
+
       if (buzzActive) {
         if (buzzerOn) {
           if (now - lastBuzzerTick > 200) {
-            noTone(PIN_BUZZER);
-            buzzerOn = false;
+            digitalWrite(PIN_BUZZER, LOW);
+            buzzerOn       = false;
             lastBuzzerTick = now;
           }
         } else {
-          if (now - lastBuzzerTick > 800) {
-            tone(PIN_BUZZER, 600);
-            buzzerOn = true;
+          if (now - lastBuzzerTick > 900) {
+            digitalWrite(PIN_BUZZER, HIGH);
+            buzzerOn       = true;
             lastBuzzerTick = now;
           }
         }
       } else {
-        noTone(PIN_BUZZER);
+        digitalWrite(PIN_BUZZER, LOW);
       }
       break;
 
+    // ---- NORMAL: green steady ----
     case ALARM_NORMAL:
     default:
       digitalWrite(PIN_LED_GREEN,  HIGH);
       digitalWrite(PIN_LED_YELLOW, LOW);
       digitalWrite(PIN_LED_RED,    LOW);
+      digitalWrite(PIN_BUZZER,     LOW);
       setRgbColor(RGB_GREEN, 30);
-      noTone(PIN_BUZZER);
       break;
   }
 }

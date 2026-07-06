@@ -6,7 +6,7 @@
 #include "systeminfo.h"
 
 void showBootSequence() {
-  Serial.println("\033[2J\033[H"); // ANSI Clear Screen
+  Serial.println();
   Serial.println("==========================================================");
   Serial.println("   SENTINELGRID -- EDGE AI DECENTRALIZED SMART GRID NODE  ");
   Serial.print("                     Firmware Version ");
@@ -37,7 +37,9 @@ void showBootSequence() {
 }
 
 void updateDashboard() {
-  Serial.print("\033[H"); 
+  // Wokwi serial does not support ANSI codes — use scroll mode
+  Serial.println();
+  Serial.println(F("========================================================================================="));
 
   unsigned long now = millis();
   String uptimeStr = getUptimeString(now);
