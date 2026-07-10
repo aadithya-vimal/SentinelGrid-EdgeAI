@@ -5,6 +5,11 @@
 EventLogEntry eventLog[MAX_EVENT_LOGS];
 int eventLogCount = 0;
 
+unsigned long lastAlertTime = 0;
+int lastAlertNodeId = 0;
+char lastAlertText[32] = "";
+char lastAlertSeverity[16] = "";
+
 static char lastNodeStatus[TOTAL_NODES][24];
 
 void initializeEvents() {
@@ -23,7 +28,8 @@ void logEvent(int nodeId, const char* eventType, float confidence, const char* s
     eventLogCount = MAX_EVENT_LOGS - 1;
   }
 
-  eventLog[eventLogCount].timestampMs = millis();
+  unsigned long now = millis();
+  eventLog[eventLogCount].timestampMs = now;
   eventLog[eventLogCount].nodeId = nodeId;
   strncpy(eventLog[eventLogCount].eventType, eventType, sizeof(eventLog[eventLogCount].eventType) - 1);
   eventLog[eventLogCount].eventType[sizeof(eventLog[eventLogCount].eventType) - 1] = '\0';
@@ -31,6 +37,42 @@ void logEvent(int nodeId, const char* eventType, float confidence, const char* s
   strncpy(eventLog[eventLogCount].severity, severity, sizeof(eventLog[eventLogCount].severity) - 1);
   eventLog[eventLogCount].severity[sizeof(eventLog[eventLogCount].severity) - 1] = '\0';
   
+  // Update real-time alert variables for OLED popup override
+  lastAlertTime = now;
+  lastAlertNodeId = nodeId;
+  strncpy(lastAlertText, eventType, sizeof(lastAlertText) - 1);
+  lastAlertText[sizeof(lastAlertText) - 1] = '\0';
+  strncpy(lastAlertSeverity, severity, sizeof(lastAlertSeverity) - 1);
+  lastAlertSeverity[sizeof(lastAlertSeverity) - 1] = '\0';
+
+  // Print a prominent, highly readable real-time event log to the Serial terminal
+  unsigned long secs = now / 1000;
+  unsigned long hrs  = secs / 3600;
+  unsigned long mins = (secs % 3600) / 60;
+  char timeBuf[16];
+  snprintf(timeBuf, sizeof(timeBuf), "%02lu:%02lu:%02lu", hrs, mins, secs % 60);
+
+  Serial.println();
+  Serial.println(F(">>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>>"));
+  Serial.print(F(" [REAL-TIME ALERT] LEVEL: ")); Serial.print(severity);
+  Serial.print(F(" | TIME: ")); Serial.println(timeBuf);
+  Serial.println(F("----------------------------------------------------------------------"));
+  if (nodeId == 0) {
+    Serial.println(F(" SOURCE:   SYSTEM GRID-WIDE WIDE"));
+  } else {
+    Serial.print(F(" SOURCE:   Transformer Node T00")); Serial.print(nodeId);
+    if (nodeId == PHYSICAL_NODE_ID) {
+      Serial.println(F(" [PHYSICAL GATEWAY DETECTOR]"));
+    } else {
+      Serial.println(F(" [VIRTUAL EDGE PEER NODE]"));
+    }
+  }
+  Serial.print(F(" EVENT:    ")); Serial.println(eventType);
+  Serial.print(F(" SECURITY: ")); Serial.print(confidence, 1); Serial.println(F("% AI Inference Confidence"));
+  Serial.println(F("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<"));
+  Serial.println();
+  Serial.flush();
+
   eventLogCount++;
 }
 

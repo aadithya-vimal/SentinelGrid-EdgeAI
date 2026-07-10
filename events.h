@@ -28,4 +28,9 @@ void runEventEngine();
 // Scans all nodes and auto-logs state transitions
 void monitorStatusChanges();
 
+extern unsigned long lastAlertTime;
+extern int lastAlertNodeId;
+extern char lastAlertText[32];
+extern char lastAlertSeverity[16];
+
 #endif // EVENTS_H

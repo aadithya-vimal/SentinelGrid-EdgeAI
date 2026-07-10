@@ -303,21 +303,36 @@ static void renderAlertsPage() {
   oled->setTextSize(1);
   oled->setTextColor(SSD1306_WHITE);
   oled->setCursor(0, 0);
-  oled->println(F("CURRENT ALERTS"));
+  oled->println(F("EVENT HISTORY LOGS"));
   oled->drawLine(0, 9, 128, 9, SSD1306_WHITE);
 
-  oled->setCursor(0, 12);
   if (eventLogCount == 0) {
-    oled->println(F("  No alerts logged."));
+    oled->setCursor(0, 16);
+    oled->println(F("  No events logged."));
   } else {
-    int start = max(0, eventLogCount - 5);
+    // 6 rows of history log fit nicely (12px to 60px)
+    int start = max(0, eventLogCount - 6);
+    int y = 12;
     for (int i = eventLogCount - 1; i >= start; i--) {
       EventLogEntry& e = eventLog[i];
-      char row[22];
-      // Format: severity prefix + event type (truncated)
-      snprintf(row, sizeof(row), "T%02d %s", e.nodeId, e.eventType);
+      char marker = '-';
+      if (strcmp(e.severity, "EMERGENCY") == 0) marker = '!';
+      else if (strcmp(e.severity, "CRITICAL") == 0) marker = 'X';
+      else if (strcmp(e.severity, "WARNING") == 0) marker = '*';
+      
+      oled->setCursor(0, y);
+      char src[8];
+      if (e.nodeId == 0) {
+        strcpy(src, "SYS");
+      } else {
+        snprintf(src, sizeof(src), "T%d", e.nodeId);
+      }
+      
+      char row[24];
+      snprintf(row, sizeof(row), "[%c] %-3s %s", marker, src, e.eventType);
       row[21] = '\0';
-      oled->println(row);
+      oled->print(row);
+      y += 8;
     }
   }
 
@@ -405,8 +420,69 @@ static void renderSystemPage() {
 void updateOledDisplay() {
   if (!oledOK || !oled) return;
 
-  // Auto-rotate (pages 1-7, never back to boot page 0)
   unsigned long now = millis();
+
+  // If a new event occurred in the last 4 seconds, show real-time notification override
+  if (lastAlertTime > 0 && (now - lastAlertTime < 4000)) {
+    bool flash = ((now - lastAlertTime) / 300) % 2 == 0;
+    
+    oled->clearDisplay();
+    oled->setTextColor(SSD1306_WHITE);
+    oled->drawRect(0, 0, 128, 64, SSD1306_WHITE);
+    
+    if (strcmp(lastAlertSeverity, "INFO") == 0) {
+      // Info notification banner
+      oled->fillRect(2, 2, 124, 11, SSD1306_WHITE);
+      oled->setTextColor(SSD1306_BLACK);
+      oled->setTextSize(1);
+      oled->setCursor(6, 4);
+      oled->print(F("SYSTEM NOTIFICATION"));
+    } else {
+      // High-priority alert banner (flashing)
+      if (flash) {
+        oled->fillRect(2, 2, 124, 11, SSD1306_WHITE);
+        oled->setTextColor(SSD1306_BLACK);
+      } else {
+        oled->setTextColor(SSD1306_WHITE);
+      }
+      oled->setTextSize(1);
+      oled->setCursor(6, 4);
+      oled->print(F("!!! REAL-TIME ALERT !!!"));
+    }
+    
+    oled->setTextColor(SSD1306_WHITE);
+    oled->setTextSize(1);
+    
+    // Node details
+    oled->setCursor(6, 18);
+    if (lastAlertNodeId == 0) {
+      oled->print(F("Source: GRID SYSTEM"));
+    } else {
+      oled->print(F("Source: Node T00"));
+      oled->print(lastAlertNodeId);
+      if (lastAlertNodeId == PHYSICAL_NODE_ID) {
+        oled->print(F(" (PHY)"));
+      } else {
+        oled->print(F(" (VRT)"));
+      }
+    }
+    
+    // Severity level
+    oled->setCursor(6, 29);
+    oled->print(F("Level:  "));
+    oled->print(lastAlertSeverity);
+    
+    // Event text
+    oled->setCursor(6, 42);
+    oled->print(F("Event:"));
+    oled->setCursor(6, 52);
+    oled->print(lastAlertText);
+    
+    oled->display();
+    return;
+  }
+
+  // Auto-rotate (pages 1-7, never back to boot page 0)
   if (now - lastAutoChange > OLED_ROTATION_INTERVAL) {
     currentPage++;
     if (currentPage >= OLED_PAGE_COUNT) currentPage = OLED_PAGE_NODE;
