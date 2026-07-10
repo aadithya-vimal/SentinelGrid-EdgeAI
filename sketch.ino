@@ -27,6 +27,26 @@ static unsigned long lastBtn2Debounce = 0;
 static unsigned long lastSwitchCheck = 0;
 
 // ============================================================
+void printScenarioMenu() {
+  Serial.println();
+  Serial.println(F("=========================================================================="));
+  Serial.println(F("  [ MANUAL SCENARIO SIMULATOR MENU ]"));
+  Serial.println(F("  Press keys in the Serial Monitor terminal to trigger grid scenarios:"));
+  Serial.println(F("  ------------------------------------------------------------------------"));
+  Serial.println(F("   [1] -> Trigger GRID STORM (Simulate signal degradation & packet loss)"));
+  Serial.println(F("   [2] -> Trigger PEAK LOAD SURGE (Simulate high current draw)"));
+  Serial.println(F("   [3] -> Trigger VOLTAGE SAG (Simulate low voltage across nodes)"));
+  Serial.println(F("   [4] -> Trigger POWER THEFT (Simulate theft on a random virtual node)"));
+  Serial.println(F("   [5] -> Trigger CABINET TAMPER (Simulate enclosure breach)"));
+  Serial.println(F("   [6] -> Trigger LINK OUTAGE (Simulate mesh node communications offline)"));
+  Serial.println(F("   [7] -> Trigger GLOBAL RECOVERY (Restore virtual nodes to normal status)"));
+  Serial.println(F("   [e] -> Trigger random grid event engine action"));
+  Serial.println(F("   [h] -> Print this Scenario Simulator Menu again"));
+  Serial.println(F("=========================================================================="));
+  Serial.println();
+  Serial.flush();
+}
+
 void setup() {
   Serial.begin(115200);
   delay(500);
@@ -46,6 +66,7 @@ void setup() {
   Serial.println(F("[SYSTEM] Init Nodes..."));   Serial.flush();
   initializeNodes();
 
+  // --- Init Events ---
   Serial.println(F("[SYSTEM] Init Events..."));  Serial.flush();
   initializeEvents();
 
@@ -77,6 +98,7 @@ void setup() {
   lastSwitchCheck     = now;
 
   Serial.println(F("[SYSTEM] SentinelGrid v2.0 ONLINE — Grid Protection Active.")); Serial.flush();
+  printScenarioMenu();
 }
 
 // ============================================================
@@ -125,14 +147,21 @@ void loop() {
     lastSensorUpdate = now;
   }
 
-  // ---- 8. Automatic event simulation (every 12 s, AUTO mode only) ----
-  if (!manualMode && (now - lastEventUpdate >= EVENT_INTERVAL)) {
-    runEventEngine();
-    lastEventUpdate = now;
-  }
-  if (manualMode) {
-    // Keep timer alive so it doesn't burst when switching back
-    lastEventUpdate = now;
+  // ---- 8. Manual event & scenario simulation (keys '1'-'7', 'e', 'h') ----
+  if (Serial.available() > 0) {
+    char ch = Serial.read();
+    if (ch == 'e' || ch == 'E') {
+      runEventEngine();
+      Serial.println(F("\n>>> [MANUAL TRIGGER] Fired Random Grid Event! <<<"));
+      Serial.flush();
+    } else if (ch >= '1' && ch <= '7') {
+      int id = ch - '0';
+      triggerScenario(id);
+      Serial.print(F("\n>>> [MANUAL SCENARIO TRIGGERED] Activated Scenario ID: ")); Serial.println(id);
+      Serial.flush();
+    } else if (ch == 'h' || ch == 'H' || ch == 'm' || ch == 'M') {
+      printScenarioMenu();
+    }
   }
 
   // ---- 9. Serial dashboard (every 1 s) ----

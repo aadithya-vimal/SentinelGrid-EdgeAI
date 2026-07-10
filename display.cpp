@@ -13,12 +13,16 @@
 // ============================================================
 // Globals
 // ============================================================
-static Adafruit_SSD1306* oled          = nullptr;
-static bool              oledOK        = false;
-static int               currentPage   = OLED_PAGE_NODE;
+static Adafruit_SSD1306* oled           = nullptr;
+static Adafruit_SSD1306* oled2          = nullptr;
+static Adafruit_SSD1306* oled3          = nullptr;
+static bool              oledOK         = false;
+static bool              oled2OK        = false;
+static bool              oled3OK        = false;
+static int               currentPage    = OLED_PAGE_NODE;
 static unsigned long     lastAutoChange = 0;
-static int               nodeIdx       = 0;         // Rotates node detail
-static unsigned long     lastNodeCycle = 0;
+static int               nodeIdx        = 0;         // Rotates node detail
+static unsigned long     lastNodeCycle  = 0;
 
 // ============================================================
 // Init
@@ -26,18 +30,37 @@ static unsigned long     lastNodeCycle = 0;
 void setupDisplay() {
   Serial.println(F("[DISPLAY] Wire.begin...")); Serial.flush();
   Wire.begin(PIN_OLED_SDA, PIN_OLED_SCL);
+  
+  // Wire1 used for OLED 3
+  Wire1.begin(33, 2); 
 
-  Serial.println(F("[DISPLAY] Creating SSD1306...")); Serial.flush();
+  Serial.println(F("[DISPLAY] Creating SSD1306 displays...")); Serial.flush();
   oled = new Adafruit_SSD1306(OLED_SCREEN_WIDTH, OLED_SCREEN_HEIGHT, &Wire, OLED_RESET);
+  oled2 = new Adafruit_SSD1306(OLED_SCREEN_WIDTH, OLED_SCREEN_HEIGHT, &Wire, OLED_RESET);
+  oled3 = new Adafruit_SSD1306(OLED_SCREEN_WIDTH, OLED_SCREEN_HEIGHT, &Wire1, OLED_RESET);
 
-  Serial.println(F("[DISPLAY] oled->begin...")); Serial.flush();
-  if (oled && oled->begin(SSD1306_SWITCHCAPVCC, OLED_I2C_ADDRESS, true, false)) {
+  Serial.println(F("[DISPLAY] oled1->begin...")); Serial.flush();
+  if (oled && oled->begin(SSD1306_SWITCHCAPVCC, 0x3C, true, false)) {
     oledOK = true;
     oled->clearDisplay();
     oled->display();
-    Serial.println(F("[DISPLAY] OLED OK"));
-  } else {
-    Serial.println(F("[DISPLAY] OLED FAILED — headless mode"));
+    Serial.println(F("[DISPLAY] OLED1 OK (0x3C Wire)"));
+  }
+  
+  Serial.println(F("[DISPLAY] oled2->begin...")); Serial.flush();
+  if (oled2 && oled2->begin(SSD1306_SWITCHCAPVCC, 0x3D, true, false)) {
+    oled2OK = true;
+    oled2->clearDisplay();
+    oled2->display();
+    Serial.println(F("[DISPLAY] OLED2 OK (0x3D Wire)"));
+  }
+
+  Serial.println(F("[DISPLAY] oled3->begin...")); Serial.flush();
+  if (oled3 && oled3->begin(SSD1306_SWITCHCAPVCC, 0x3C, true, false)) {
+    oled3OK = true;
+    oled3->clearDisplay();
+    oled3->display();
+    Serial.println(F("[DISPLAY] OLED3 OK (0x3C Wire1)"));
   }
   Serial.flush();
 }
@@ -145,7 +168,11 @@ static void renderNodePage() {
     nodeIdx = (nodeIdx + 1) % TOTAL_NODES;
     lastNodeCycle = now;
   }
-  TransformerNode& n = nodes[nodeIdx];
+  int dIdx = nodeIdx;
+  if (now - lastPotTuneTime < 10000) {
+    dIdx = PHYSICAL_NODE_ID - 1; // Prioritize physical node T001 on tuning
+  }
+  TransformerNode& n = nodes[dIdx];
 
   oled->clearDisplay();
   oled->setTextSize(1);
@@ -321,15 +348,33 @@ static void renderAlertsPage() {
       else if (strcmp(e.severity, "WARNING") == 0) marker = '*';
       
       oled->setCursor(0, y);
-      char src[8];
-      if (e.nodeId == 0) {
-        strcpy(src, "SYS");
-      } else {
-        snprintf(src, sizeof(src), "T%d", e.nodeId);
-      }
       
+      char shortEvt[8];
+      if (strcmp(e.eventType, "SYSTEM INITIALIZED") == 0) strcpy(shortEvt, "INIT");
+      else if (strcmp(e.eventType, "MESH LINK RECOVERED") == 0) strcpy(shortEvt, "MESH");
+      else if (strcmp(e.eventType, "GRID: STORM SIGNAL DEGRADATION") == 0) strcpy(shortEvt, "STRM");
+      else if (strcmp(e.eventType, "GRID: PEAK LOAD SURGE") == 0) strcpy(shortEvt, "SRGE");
+      else if (strcmp(e.eventType, "GRID: HIGH HARMONIC DISTORTION") == 0) strcpy(shortEvt, "DIST");
+      else if (strcmp(e.eventType, "GRID: VOLTAGE SAG DETECTION") == 0) strcpy(shortEvt, "SAG");
+      else if (strcmp(e.eventType, "NODE RECOVERED") == 0) strcpy(shortEvt, "OK");
+      else if (strcmp(e.eventType, "CABINET TAMPER") == 0) strcpy(shortEvt, "TAMP");
+      else if (strcmp(e.eventType, "POWER THEFT") == 0) strcpy(shortEvt, "THFT");
+      else if (strcmp(e.eventType, "OVERLOAD") == 0) strcpy(shortEvt, "OVLD");
+      else if (strcmp(e.eventType, "OVERHEAT") == 0) strcpy(shortEvt, "TEMP");
+      else if (strcmp(e.eventType, "BATTERY FAILURE") == 0) strcpy(shortEvt, "BATT");
+      else if (strcmp(e.eventType, "COMM FAILURE") == 0) strcpy(shortEvt, "COMM");
+      else if (strcmp(e.eventType, "OFFLINE") == 0) strcpy(shortEvt, "OFF");
+      else {
+        strncpy(shortEvt, e.eventType, 4);
+        shortEvt[4] = '\0';
+      }
+
       char row[24];
-      snprintf(row, sizeof(row), "[%c] %-3s %s", marker, src, e.eventType);
+      if (e.nodeId == 0) {
+        snprintf(row, sizeof(row), "[%c] SYS %s", marker, e.eventType);
+      } else {
+        snprintf(row, sizeof(row), "[%c] T%d %3.0fV %3.1fA %s", marker, e.nodeId, e.voltage, e.current, shortEvt);
+      }
       row[21] = '\0';
       oled->print(row);
       y += 8;
@@ -414,13 +459,117 @@ static void renderSystemPage() {
   oled->display();
 }
 
+static void renderOled2() {
+  if (!oled2OK || !oled2) return;
+  oled2->clearDisplay();
+  oled2->setTextSize(1);
+  oled2->setTextColor(SSD1306_WHITE);
+  oled2->setCursor(0, 0);
+  oled2->println(F("LIVE EVENT LOG"));
+  oled2->drawLine(0, 9, 128, 9, SSD1306_WHITE);
+
+  if (eventLogCount == 0) {
+    oled2->setCursor(0, 16);
+    oled2->println(F("  No events logged."));
+  } else {
+    int start = max(0, eventLogCount - 6);
+    int y = 12;
+    for (int i = eventLogCount - 1; i >= start; i--) {
+      EventLogEntry& e = eventLog[i];
+      char marker = '-';
+      if (strcmp(e.severity, "EMERGENCY") == 0) marker = '!';
+      else if (strcmp(e.severity, "CRITICAL") == 0) marker = 'X';
+      else if (strcmp(e.severity, "WARNING") == 0) marker = '*';
+      
+      oled2->setCursor(0, y);
+      
+      char shortEvt[8];
+      if (strcmp(e.eventType, "SYSTEM INITIALIZED") == 0) strcpy(shortEvt, "INIT");
+      else if (strcmp(e.eventType, "MESH LINK RECOVERED") == 0) strcpy(shortEvt, "MESH");
+      else if (strcmp(e.eventType, "GRID: STORM SIGNAL DEGRADATION") == 0) strcpy(shortEvt, "STRM");
+      else if (strcmp(e.eventType, "GRID: PEAK LOAD SURGE") == 0) strcpy(shortEvt, "SRGE");
+      else if (strcmp(e.eventType, "GRID: HIGH HARMONIC DISTORTION") == 0) strcpy(shortEvt, "DIST");
+      else if (strcmp(e.eventType, "GRID: VOLTAGE SAG DETECTION") == 0) strcpy(shortEvt, "SAG");
+      else if (strcmp(e.eventType, "NODE RECOVERED") == 0) strcpy(shortEvt, "OK");
+      else if (strcmp(e.eventType, "CABINET TAMPER") == 0) strcpy(shortEvt, "TAMP");
+      else if (strcmp(e.eventType, "POWER THEFT") == 0) strcpy(shortEvt, "THFT");
+      else if (strcmp(e.eventType, "OVERLOAD") == 0) strcpy(shortEvt, "OVLD");
+      else if (strcmp(e.eventType, "OVERHEAT") == 0) strcpy(shortEvt, "TEMP");
+      else if (strcmp(e.eventType, "BATTERY FAILURE") == 0) strcpy(shortEvt, "BATT");
+      else if (strcmp(e.eventType, "COMM FAILURE") == 0) strcpy(shortEvt, "COMM");
+      else if (strcmp(e.eventType, "OFFLINE") == 0) strcpy(shortEvt, "OFF");
+      else {
+        strncpy(shortEvt, e.eventType, 4);
+        shortEvt[4] = '\0';
+      }
+
+      char row[24];
+      if (e.nodeId == 0) {
+        snprintf(row, sizeof(row), "[%c] SYS %s", marker, shortEvt);
+      } else {
+        snprintf(row, sizeof(row), "[%c] T%d %3.0fV %3.1fA %s", marker, e.nodeId, e.voltage, e.current, shortEvt);
+      }
+      row[21] = '\0';
+      oled2->print(row);
+      y += 8;
+    }
+  }
+  oled2->display();
+}
+
+static void renderOled3() {
+  if (!oled3OK || !oled3) return;
+  int dIdx = nodeIdx;
+  if (millis() - lastPotTuneTime < 10000) {
+    dIdx = PHYSICAL_NODE_ID - 1; // Prioritize physical node T001 on tuning
+  }
+  TransformerNode& n = nodes[dIdx];
+  oled3->clearDisplay();
+  oled3->setTextSize(1);
+  oled3->setTextColor(SSD1306_WHITE);
+
+  char hdr[22];
+  snprintf(hdr, sizeof(hdr), "AI MONITOR T00%d", n.id);
+  oled3->setCursor(0, 0); oled3->print(hdr);
+  oled3->drawLine(0, 9, 128, 9, SSD1306_WHITE);
+
+  oled3->setCursor(0, 12);
+  char buf[24];
+  snprintf(buf, sizeof(buf), "Anomaly Index: %.3f", n.aiScore);
+  oled3->println(buf);
+  snprintf(buf, sizeof(buf), "AI Conf:      %.1f%%", n.confidence);
+  oled3->println(buf);
+
+  // Confidence bar
+  drawBar(14, 32, 100, 6, n.confidence);
+
+  // Status
+  oled3->setCursor(0, 40);
+  oled3->print(F("Status: "));
+  oled3->print(n.status);
+
+  // Reason
+  oled3->setCursor(0, 50);
+  char reason[22];
+  strncpy(reason, n.aiReason, 21);
+  reason[21] = '\0';
+  oled3->print(F("Rsn: ")); oled3->println(reason);
+
+  oled3->display();
+}
+
 // ============================================================
 // Main update — called every 500ms from loop()
 // ============================================================
 void updateOledDisplay() {
-  if (!oledOK || !oled) return;
-
   unsigned long now = millis();
+
+  // 1. Render OLED 2 & OLED 3 (Dedicated screens)
+  renderOled2();
+  renderOled3();
+
+  // 2. Render Main OLED 1 (rotating carousel, skipping dedicated screens)
+  if (!oledOK || !oled) return;
 
   // If a new event occurred in the last 4 seconds, show real-time notification override
   if (lastAlertTime > 0 && (now - lastAlertTime < 4000)) {
@@ -472,29 +621,38 @@ void updateOledDisplay() {
     oled->print(F("Level:  "));
     oled->print(lastAlertSeverity);
     
+    // Live Amps and Volts
+    if (lastAlertNodeId > 0) {
+      oled->setCursor(6, 40);
+      char valBuf[24];
+      snprintf(valBuf, sizeof(valBuf), "V:%5.1fV  I:%4.2fA", lastAlertVoltage, lastAlertCurrent);
+      oled->print(valBuf);
+    }
+    
     // Event text
-    oled->setCursor(6, 42);
-    oled->print(F("Event:"));
     oled->setCursor(6, 52);
+    oled->print(F("Evt:"));
     oled->print(lastAlertText);
     
     oled->display();
     return;
   }
 
-  // Auto-rotate (pages 1-7, never back to boot page 0)
+  // Auto-rotate (pages 1-7, skipping AI page 2 and Alerts page 5 since they are now dedicated screens)
   if (now - lastAutoChange > OLED_ROTATION_INTERVAL) {
     currentPage++;
     if (currentPage >= OLED_PAGE_COUNT) currentPage = OLED_PAGE_NODE;
+    if (currentPage == OLED_PAGE_AI) currentPage = OLED_PAGE_HEALTH;
+    if (currentPage == OLED_PAGE_ALERTS) currentPage = OLED_PAGE_STATS;
     lastAutoChange = now;
   }
 
   switch (currentPage) {
     case OLED_PAGE_NODE:    renderNodePage();    break;
-    case OLED_PAGE_AI:      renderAiPage();      break;
+    case OLED_PAGE_AI:      renderAiPage();      break; // Safe fallback
     case OLED_PAGE_HEALTH:  renderHealthPage();  break;
     case OLED_PAGE_BATTERY: renderBatteryPage(); break;
-    case OLED_PAGE_ALERTS:  renderAlertsPage();  break;
+    case OLED_PAGE_ALERTS:  renderAlertsPage();  break; // Safe fallback
     case OLED_PAGE_STATS:   renderStatsPage();   break;
     case OLED_PAGE_SYSTEM:  renderSystemPage();  break;
     default:                renderNodePage();    break;

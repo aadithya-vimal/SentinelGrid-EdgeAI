@@ -112,7 +112,12 @@ void updateDashboard() {
   Serial.println("\n=========================================================================================");
 
   // --- Rotational Diagnostic Detail Panel ---
-  int detailIndex = (now / DETAIL_ROTATION_INTERVAL) % TOTAL_NODES;
+  int detailIndex;
+  if (now - lastPotTuneTime < 10000) {
+    detailIndex = PHYSICAL_NODE_ID - 1; // Prioritize physical node T001 on tuning
+  } else {
+    detailIndex = (now / DETAIL_ROTATION_INTERVAL) % TOTAL_NODES;
+  }
   TransformerNode dn = nodes[detailIndex];
   
   Serial.print("  [ TRANSFORMER DIAGNOSTIC LOGS: T00");
@@ -124,10 +129,10 @@ void updateDashboard() {
   }
   
   Serial.print("   Voltage:      ["); Serial.print(dn.voltage, 1); Serial.print(" V]   ");
-  Serial.println(getProgressBar((dn.voltage - 180.0f) / 70.0f * 100.0f, 15));
+  Serial.println(getProgressBar(dn.voltage / 300.0f * 100.0f, 15));
   
   Serial.print("   Current:      ["); Serial.print(dn.current, 2); Serial.print(" A]   ");
-  Serial.println(getProgressBar(dn.current / 10.0f * 100.0f, 15));
+  Serial.println(getProgressBar(dn.current / 15.0f * 100.0f, 15));
   
   Serial.print("   Temperature:  ["); Serial.print(dn.temperature, 1); Serial.print(" C]   ");
   Serial.println(getProgressBar((dn.temperature - 20.0f) / 40.0f * 100.0f, 15));
@@ -166,11 +171,20 @@ void updateDashboard() {
     char logRow[120];
     char confChar[8];
     dtostrf(entry.confidence, 4, 1, confChar);
-
+    
     String nodeStr = (entry.nodeId == 0) ? "SYS" : ("T00" + String(entry.nodeId));
 
-    snprintf(logRow, sizeof(logRow), "  [%s] %3s | %-9s | Event: %-26s | Conf: %s%%",
-             logUptime.c_str(), nodeStr.c_str(), entry.severity, entry.eventType, confChar);
+    char voltChar[8], currChar[8];
+    if (entry.nodeId > 0) {
+      dtostrf(entry.voltage, 5, 1, voltChar);
+      dtostrf(entry.current, 4, 2, currChar);
+    } else {
+      strcpy(voltChar, " --- ");
+      strcpy(currChar, " --  ");
+    }
+
+    snprintf(logRow, sizeof(logRow), "  [%s] %3s | %-9s | Event: %-26s | V: %sV | I: %sA | Conf: %s%%",
+             logUptime.c_str(), nodeStr.c_str(), entry.severity, entry.eventType, voltChar, currChar, confChar);
     Serial.println(logRow);
     printedLogs++;
   }

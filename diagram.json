@@ -18,11 +18,29 @@
       "attrs": {}
     },
     {
+      "type": "wokwi-text",
+      "id": "lbl_volt",
+      "top": -60,
+      "left": 80,
+      "attrs": {
+        "text": "VOLTAGE POT (G35)"
+      }
+    },
+    {
       "type": "wokwi-potentiometer",
       "id": "pot2",
       "top": -20,
       "left": -160,
       "attrs": {}
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_curr",
+      "top": -60,
+      "left": -180,
+      "attrs": {
+        "text": "CURRENT POT (G34)"
+      }
     },
     {
       "type": "wokwi-dht22",
@@ -102,6 +120,20 @@
       "attrs": { "i2cAddress": "0x3c" }
     },
     {
+      "type": "board-ssd1306",
+      "id": "oled2",
+      "top": -220,
+      "left": 510,
+      "attrs": { "i2cAddress": "0x3d" }
+    },
+    {
+      "type": "board-ssd1306",
+      "id": "oled3",
+      "top": -220,
+      "left": 650,
+      "attrs": { "i2cAddress": "0x3c" }
+    },
+    {
       "type": "wokwi-neopixel",
       "id": "rgb1",
       "top": 290,
@@ -171,6 +203,16 @@
     [ "oled1:VCC",       "esp:3V3",           "red",    ["v0"] ],
     [ "oled1:SDA",       "esp:22",            "blue",   ["v0"] ],
     [ "oled1:SCL",       "esp:25",            "yellow", ["v0"] ],
+
+    [ "oled2:GND",       "esp:GND.2",         "black",  [] ],
+    [ "oled2:VCC",       "esp:3V3",           "red",    [] ],
+    [ "oled2:SDA",       "esp:22",            "blue",   [] ],
+    [ "oled2:SCL",       "esp:25",            "yellow", [] ],
+
+    [ "oled3:GND",       "esp:GND.2",         "black",  [] ],
+    [ "oled3:VCC",       "esp:3V3",           "red",    [] ],
+    [ "oled3:SDA",       "esp:33",            "blue",   [] ],
+    [ "oled3:SCL",       "esp:2",             "yellow", [] ],
 
     [ "rgb1:GND",        "esp:GND.2",         "black",  ["v0"] ],
     [ "rgb1:VCC",        "esp:3V3",           "red",    ["v0"] ],

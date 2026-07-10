@@ -9,6 +9,8 @@ unsigned long lastAlertTime = 0;
 int lastAlertNodeId = 0;
 char lastAlertText[32] = "";
 char lastAlertSeverity[16] = "";
+float lastAlertVoltage = 0.0f;
+float lastAlertCurrent = 0.0f;
 
 static char lastNodeStatus[TOTAL_NODES][24];
 
@@ -37,6 +39,15 @@ void logEvent(int nodeId, const char* eventType, float confidence, const char* s
   strncpy(eventLog[eventLogCount].severity, severity, sizeof(eventLog[eventLogCount].severity) - 1);
   eventLog[eventLogCount].severity[sizeof(eventLog[eventLogCount].severity) - 1] = '\0';
   
+  // Cache V/A values for system or node
+  if (nodeId > 0 && nodeId <= TOTAL_NODES) {
+    eventLog[eventLogCount].voltage = nodes[nodeId - 1].voltage;
+    eventLog[eventLogCount].current = nodes[nodeId - 1].current;
+  } else {
+    eventLog[eventLogCount].voltage = 0.0f;
+    eventLog[eventLogCount].current = 0.0f;
+  }
+  
   // Update real-time alert variables for OLED popup override
   lastAlertTime = now;
   lastAlertNodeId = nodeId;
@@ -44,6 +55,8 @@ void logEvent(int nodeId, const char* eventType, float confidence, const char* s
   lastAlertText[sizeof(lastAlertText) - 1] = '\0';
   strncpy(lastAlertSeverity, severity, sizeof(lastAlertSeverity) - 1);
   lastAlertSeverity[sizeof(lastAlertSeverity) - 1] = '\0';
+  lastAlertVoltage = eventLog[eventLogCount].voltage;
+  lastAlertCurrent = eventLog[eventLogCount].current;
 
   // Print a prominent, highly readable real-time event log to the Serial terminal
   unsigned long secs = now / 1000;
@@ -68,6 +81,10 @@ void logEvent(int nodeId, const char* eventType, float confidence, const char* s
     }
   }
   Serial.print(F(" EVENT:    ")); Serial.println(eventType);
+  if (nodeId > 0) {
+    Serial.print(F(" VOLTAGE:  ")); Serial.print(lastAlertVoltage, 1); Serial.println(F(" V"));
+    Serial.print(F(" CURRENT:  ")); Serial.print(lastAlertCurrent, 2); Serial.println(F(" A"));
+  }
   Serial.print(F(" SECURITY: ")); Serial.print(confidence, 1); Serial.println(F("% AI Inference Confidence"));
   Serial.println(F("<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<<"));
   Serial.println();
@@ -151,5 +168,61 @@ void monitorStatusChanges() {
       }
       strncpy(lastNodeStatus[i], nodes[i].status, 24);
     }
+  }
+}
+
+void triggerScenario(int scenarioId) {
+  int targetNodeIndex = random(1, TOTAL_NODES); 
+  
+  switch(scenarioId) {
+    case 1: // GRID STORM
+      logEvent(0, "[SIMULATED] GRID STORM", 85.0f, "WARNING");
+      for (int i = 0; i < TOTAL_NODES; i++) {
+        nodes[i].signalRssi -= 20.0f;
+        nodes[i].packetLoss += 15.0f;
+      }
+      break;
+      
+    case 2: // PEAK LOAD SURGE
+      logEvent(0, "[SIMULATED] PEAK LOAD SURGE", 90.0f, "WARNING");
+      for (int i = 0; i < TOTAL_NODES; i++) {
+        nodes[i].current += 5.5f;
+      }
+      break;
+      
+    case 3: // VOLTAGE SAG
+      logEvent(0, "[SIMULATED] VOLTAGE SAG", 95.0f, "CRITICAL");
+      for (int i = 0; i < TOTAL_NODES; i++) {
+        nodes[i].voltage = 185.0f + random(-3, 3);
+      }
+      break;
+      
+    case 4: // POWER THEFT
+      nodes[targetNodeIndex].voltage = 190.0f;
+      nodes[targetNodeIndex].current = 8.5f;
+      logEvent(nodes[targetNodeIndex].id, "[SIMULATED] POWER THEFT DETECTED", 98.0f, "CRITICAL");
+      break;
+      
+    case 5: // CABINET TAMPER
+      nodes[targetNodeIndex].tamper = true;
+      logEvent(nodes[targetNodeIndex].id, "[SIMULATED] CABINET TAMPERED", 95.0f, "EMERGENCY");
+      break;
+
+    case 6: // MESH COMMS BREAKDOWN
+      nodes[targetNodeIndex].comsActive = false;
+      logEvent(nodes[targetNodeIndex].id, "[SIMULATED] MESH LINK OFFLINE", 99.0f, "CRITICAL");
+      break;
+      
+    case 7: // RECOVERY SCENARIO (Normalize virtual nodes)
+      logEvent(0, "[SIMULATED] GLOBAL RECOVERY", 100.0f, "INFO");
+      for (int i = 1; i < TOTAL_NODES; i++) {
+        nodes[i].tamper        = false;
+        nodes[i].voltage       = 230.0f + random(-2, 3);
+        nodes[i].current       = 2.0f + random(0, 15) / 10.0f;
+        nodes[i].temperature   = 28.0f + random(-2, 3);
+        nodes[i].comsActive    = true;
+        nodes[i].signalRssi    = -70.0f - random(0, 10);
+      }
+      break;
   }
 }

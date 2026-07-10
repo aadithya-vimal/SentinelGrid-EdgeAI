@@ -53,14 +53,33 @@ void initializeNodes() {
   }
 }
 
+unsigned long lastPotTuneTime = 0;
+
 void updateNodes() {
   int physIndex = PHYSICAL_NODE_ID - 1;
 
   int rawVolt = analogRead(PIN_POT_VOLTAGE);
-  nodes[physIndex].voltage = 180.0f + ((float)rawVolt / 4095.0f) * 70.0f;
+  nodes[physIndex].voltage = ((float)rawVolt / 4095.0f) * 300.0f;
 
   int rawCurrent = analogRead(PIN_POT_CURRENT);
-  nodes[physIndex].current = ((float)rawCurrent / 4095.0f) * 10.0f;
+  nodes[physIndex].current = ((float)rawCurrent / 4095.0f) * 15.0f;
+
+  static int lastRawVolt = -999;
+  static int lastRawCurr = -999;
+  if (abs(rawVolt - lastRawVolt) >= 1 || abs(rawCurrent - lastRawCurr) >= 1) {
+    lastRawVolt = rawVolt;
+    lastRawCurr = rawCurrent;
+    lastPotTuneTime = millis();
+    Serial.println();
+    Serial.println(F(">>> [PHYSICAL POTENTIOMETER TUNING INDICATOR] <<<"));
+    Serial.print(F("  VOLTAGE POT (G35) | Raw ADC: ")); Serial.print(rawVolt);
+    Serial.print(F(" | Calibrated: ")); Serial.print(nodes[physIndex].voltage, 3); Serial.println(F(" V"));
+    Serial.print(F("  CURRENT POT (G34) | Raw ADC: ")); Serial.print(rawCurrent);
+    Serial.print(F(" | Calibrated: ")); Serial.print(nodes[physIndex].current, 3); Serial.println(F(" A"));
+    Serial.println(F(">>>>>>>>>>>>>>>>>>>>>>>>>>>>><<<<<<<<<<<<<<<<<<<<<<<<<<<<<"));
+    Serial.println();
+    Serial.flush();
+  }
 
   float tempRead = NAN;
   float humRead = NAN;

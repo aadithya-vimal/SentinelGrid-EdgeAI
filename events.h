@@ -11,6 +11,8 @@ struct EventLogEntry {
   char eventType[32];
   float confidence;
   char severity[16]; // "INFO", "WARNING", "CRITICAL", "EMERGENCY"
+  float voltage;
+  float current;
 };
 
 extern EventLogEntry eventLog[MAX_EVENT_LOGS];
@@ -28,9 +30,14 @@ void runEventEngine();
 // Scans all nodes and auto-logs state transitions
 void monitorStatusChanges();
 
+// Trigger a specific simulated scenario manually
+void triggerScenario(int scenarioId);
+
 extern unsigned long lastAlertTime;
 extern int lastAlertNodeId;
 extern char lastAlertText[32];
 extern char lastAlertSeverity[16];
+extern float lastAlertVoltage;
+extern float lastAlertCurrent;
 
 #endif // EVENTS_H

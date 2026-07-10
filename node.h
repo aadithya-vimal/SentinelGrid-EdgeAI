@@ -51,4 +51,6 @@ void updateNodes();
 // Generate the self-healing mesh routing topology
 void computeMeshRouting();
 
+extern unsigned long lastPotTuneTime;
+
 #endif // NODE_H
